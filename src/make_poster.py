@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 import qrcode
 from matplotlib import font_manager
-from matplotlib.transforms import blended_transform_factory
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Patch, Rectangle
 
 from config import OUTPUTS
@@ -26,20 +25,10 @@ FONT = "Pretendard" if any("Pretendard" in f.name for f in font_manager.fontMana
 
 NAVY, TEAL, SLATE, INK, BOX, LINE, OWN = "#143D57", "#168C91", "#4A5F6B", "#16242E", "#ECEFF1", "#D8E2E8", "#B00020"
 TEAL_L, TEAL_M, NAVY_L, NAVY_M, GRAY = "#A9D8D9", "#5FB3B6", "#C3CDD4", "#7D93A3", "#8B9CA8"
-PAGE, SHADOW, CHIP, GRID, TINT = "#F2F5F7", "#DDE5EA", "#2E5B79", "#E7EDF1", "#E6F3F3"
+PAGE, SHADOW, GRID, TINT_T, TINT_N = "#F2F5F7", "#DDE5EA", "#E7EDF1", "#E6F3F3", "#E8EDF2"
 WATERMARK = "#24506D"
 W, H, M, G = 594, 841, 16, 9
-MIN_BAR = 0.10
-
-
-def josa(v, kind):
-    last = f"{v:.2f}"[-1]
-    batchim, rieul = last in "013678", last in "178"
-    if kind == "이었다":
-        return "이었다" if batchim else "였다"
-    if kind == "은":
-        return "은" if batchim else "는"
-    return "로" if (not batchim or rieul) else "으로"
+TAGS = {"주 분석": NAVY, "확장": NAVY_M, "사후": TEAL, "탐색": GRAY, "한계": SLATE}
 
 
 def house(ax, x0, top, size, K, color=WATERMARK):
@@ -75,7 +64,9 @@ def build(sketch):
     ax.set_xlim(0, W)
     ax.set_ylim(0, H)
     ax.axis("off")
-    line = lambda s: s * 1.0 * 1.42
+    ax.add_patch(Rectangle((0, 0), W, H, fc=PAGE, ec="none", zorder=0))
+    line = lambda s: s * 1.42
+    TOP = 47
 
     def sub(x, y, w, h):
         return fig.add_axes([x / W, y / H, w / W, h / H])
@@ -84,38 +75,23 @@ def build(sketch):
         ax.add_patch(FancyBboxPatch((x + r, y + r), w - 2 * r, h - 2 * r, boxstyle=f"round,pad={r}", fc=fc, ec=ec,
                                     lw=pt(lw), mutation_aspect=1))
 
-    ax.add_patch(Rectangle((0, 0), W, H, fc=PAGE, ec="none", zorder=0))
-
-    def card(x, y, w, h, num, label, head, owner=None, fc="white"):
+    def card(x, y, w, h, num, label, head, owner=None, fc="white", accent=TEAL):
         rbox(x + 1.0, y - 1.4, w, h, fc=SHADOW, r=5)
         rbox(x, y, w, h, fc=fc, r=5)
-        ax.add_patch(Circle((x + 14, y + h - 12), 6.2, fc=TEAL, ec="none", zorder=2))
+        ax.add_patch(Circle((x + 14, y + h - 12), 6.2, fc=accent, ec="none", zorder=2))
         ax.text(x + 14, y + h - 12.3, num, fontsize=pt(LAB_), fontweight="bold", color="white", ha="center", va="center",
                 zorder=3)
-        ax.text(x + 24, y + h - 12.3, label, fontsize=pt(LAB_), fontweight="bold", color=TEAL, va="center")
+        ax.text(x + 24, y + h - 12.3, label, fontsize=pt(LAB_), fontweight="bold", color=accent, va="center")
         ax.text(x + 8, y + h - 24, head, fontsize=HEAD, fontweight="bold", color=NAVY, va="top")
         if sketch and owner:
             ax.text(x + w - 5, y + 3, f"담당: {owner}", fontsize=pt(5.5), color=OWN, ha="right", va="bottom")
 
-    TOP = 47
-
-    def text(x, y, s, size=BODY, **kw):
-        kw.setdefault("color", INK)
-        ax.text(x, y, s, fontsize=pt(size), va="top", linespacing=1.4, **kw)
-
-    NOTE_ROW, NOTE_GAP, NOTE_HEAD = 12.5, 2.2, 13
-
-    def note_h(n):
-        return NOTE_HEAD + n * (NOTE_ROW + NOTE_GAP) + 2
-
-    def note(x, ytop, w, title, rows, key_w):
-        ax.add_patch(Rectangle((x, ytop - NOTE_HEAD + 2), 2.4, NOTE_HEAD - 4, fc=TEAL, ec="none", zorder=2))
-        ax.text(x + 7, ytop - NOTE_HEAD / 2, title, fontsize=pt(CAP), fontweight="bold", color=NAVY, va="center")
-        for i, (k, v) in enumerate(rows):
-            yt = ytop - NOTE_HEAD - i * (NOTE_ROW + NOTE_GAP)
-            rbox(x, yt - NOTE_ROW, w, NOTE_ROW, r=3)
-            ax.text(x + 6, yt - NOTE_ROW / 2, k, fontsize=pt(CAP), fontweight="bold", color=TEAL, va="center")
-            ax.text(x + key_w, yt - NOTE_ROW / 2, v, fontsize=pt(CAP), color=INK, va="center")
+    def finding(x, y, w, s, color=NAVY):
+        h = 15
+        rbox(x, y - h, w, h, r=3)
+        ax.add_patch(Rectangle((x, y - h + 3), 2.4, h - 6, fc=color, ec="none", zorder=2))
+        ax.text(x + 8, y - h / 2, s, fontsize=pt(CAP), fontweight="bold", color=NAVY, va="center")
+        return h
 
     def axfix(a):
         for t in a.get_xticklabels() + a.get_yticklabels():
@@ -130,49 +106,52 @@ def build(sketch):
     ew = ew[ew.condition.str.startswith("기본")].set_index("model")
     sens = pd.read_csv(OUTPUTS / "dong_early_warning_sens.csv")
     dense = sens[sens.check.str.startswith("b") & sens.period.str.startswith("급증 직전")].set_index("model")
-    p0_after, p0_before, p0_dense = cv.loc["P0", "spearman"], ew.loc["P0", "spearman"], dense.loc["P0", "spearman"]
-    m1_after = cv.loc["M1", "spearman"]
+    p0_after, m1_after = cv.loc["P0", "spearman"], cv.loc["M1", "spearman"]
     n_dense = int(dense.loc["P0", "n"])
     gu = pd.read_csv(OUTPUTS / "model_paired_diff.csv")
     gu = gu[gu.comparison.str.startswith("사다리") & (gu.jr == "jr_cell")].set_index("a")
     dn = pd.read_csv(OUTPUTS / "dong_paired_diff.csv").set_index("a")
     fe = pd.read_csv(OUTPUTS / "dong_fixed_effects.csv")
-    fe = fe[fe.spec.str.startswith("주")].set_index("feature")
-    jr = fe.loc["jr_cell"]
+    feM = fe[fe.spec.str.startswith("주")].set_index("feature")
+    feN = fe[fe.spec.str.contains("없음")].set_index("feature")
+    jr = feM.loc["jr_cell"]
+    vl = pd.read_csv(OUTPUTS / "dong_villa.csv")
+    vl = vl[vl.check.str.startswith("주")].set_index("model")
+    six = pd.read_csv(OUTPUTS / "rq1_six_test.csv")
+    six_ns = six[(six.variable == "new_share") & six.comparison.str.startswith("주")].iloc[0]
 
     if sketch:
         ax.text(M, H - 5, "포스터 스케치 · 공.이. · 레이아웃 B+C 혼합 · A1 594×841mm 비율 · 글자 크기는 A1 인쇄 기준 "
                           "(본문 23pt, 그림 21pt)", fontsize=pt(5.8), color=SLATE, va="top")
 
-    th = 136
+    th = 104
     y0 = H - M - th
     rbox(M, y0, W - 2 * M, th, fc=NAVY, r=6)
+    qs = 66
+    qx = W - M - 12 - qs
+    house(ax, qx - 92, y0 + th - 12, 84, K)
     ax.add_patch(Rectangle((M + 14, y0 + th - 9.5), 30, 1.6, fc=TEAL, ec="none", zorder=2))
-    house(ax, W - M - 112, y0 + th - 10, 104, K)
     ax.text(M + 14, y0 + th - 13, "데이터사이언스캡스톤 2026-2  ·  서울 전세보증 사고 위험지역의 시장 특성 분석",
             fontsize=pt(8.0), color=TEAL_L, va="top", fontweight="bold")
-    ax.text(M + 14, y0 + th - 27, "작년 위험이 내년 위험의\n가장 강한 신호였다.", fontsize=pt(23), fontweight="bold",
-            color="white", va="top", linespacing=1.16)
-    ax.text(M + 14, y0 + 52, "시장 피처가 그 값을 넘는다는 근거는 없었다.", fontsize=pt(13.5), fontweight="bold",
-            color=TEAL_L, va="top")
-    cx = M + 14
-    for lab, v, fc, ec, wch in [("작년 값", p0_after, TEAL, TEAL, 88), ("시장 피처", m1_after, CHIP, CHIP, 96),
-                                ("급증 직전 · 작년 6건+ 동", p0_dense, "none", TEAL_L, 146)]:
-        rbox(cx, y0 + 11, wch, 25, fc=fc, ec=ec, lw=1.4, r=5)
-        ax.text(cx + 8, y0 + 23.5, lab, fontsize=pt(7.8), color="white", va="center")
-        ax.text(cx + wch - 8, y0 + 23.5, f"{v:.2f}", fontsize=pt(12.5), color="white", va="center", ha="right",
-                fontweight="bold")
-        cx += wch + 7
-    ax.text(cx + 1, y0 + 23.5, "위험 순위 ρ", fontsize=pt(7.2), color=TEAL_L, va="center")
-    ax.text(W - M - 14, y0 + 23.5, "4조 공.이.  김상호 · 박채영 · 정다현 · 이예서", fontsize=pt(7.4), color=TEAL_L, va="center",
-            ha="right")
+    ax.text(M + 14, y0 + th - 27, "작년 위험이 내년 위험의 가장 강한 신호였다", fontsize=pt(21), fontweight="bold",
+            color="white", va="top")
+    t1 = ax.text(M + 14, y0 + 40, "예측은 작년 값", fontsize=pt(13), fontweight="bold", color=TEAL_L, va="center")
+    fig.canvas.draw()
+    bb = t1.get_window_extent().transformed(ax.transData.inverted())
+    ax.text(bb.x1 + 3, y0 + 40, "·  설명은 전세가율", fontsize=pt(13), fontweight="bold", color="white", va="center")
+    ax.text(M + 14, y0 + 21, "타깃: 동별 임차권등기명령 비율 (HUG 사고율의 대리 지표, 구 단위 ρ 0.61~0.73)  ·  피처: 빌라 실거래",
+            fontsize=pt(7.4), color="white", va="center")
+    ax.text(M + 14, y0 + 9, "4조 공.이.  김상호 · 박채영 · 정다현 · 이예서", fontsize=pt(7.0), color=TEAL_L, va="center")
+    rbox(qx - 4, y0 + 16, qs + 8, qs + 8, fc="white", r=4)
+    ax.imshow(qrcode.make(REPO, border=1).convert("RGB"), extent=(qx, qx + qs, y0 + 20, y0 + 20 + qs), zorder=3)
+    ax.text(qx + qs / 2, y0 + 9, "코드 · 재현", fontsize=pt(6.6), color=TEAL_L, ha="center", va="center", fontweight="bold")
 
-    h1 = 152
+    h1 = 146
     y1 = y0 - G - h1
     cw = (W - 2 * M - 2 * G) / 3
     x1, x2, x3 = M, M + cw + G, M + 2 * (cw + G)
     card(x1, y1, cw, h1, "1", "Question", "문제와 질문", owner="박채영")
-    text(x1 + 8, y1 + h1 - TOP, "서울 임차권등기명령\n2022 → 2023년 4배", size=BODY)
+    ax.text(x1 + 8, y1 + h1 - TOP, "서울 임차권등기명령\n2022 → 2023년 4배", fontsize=pt(BODY), va="top", linespacing=1.4)
     for i, (k, q) in enumerate([("RQ1", "위험 지역은 사고 전에\n어떤 시장이었나?"), ("RQ2", "시장 피처를 더하면\n위험 지역을 더 잘 고르나?")]):
         yy = y1 + h1 - TOP - 29 - i * 35
         rbox(x1 + 8, yy - 31, cw - 16, 31, r=3)
@@ -203,52 +182,18 @@ def build(sketch):
         ax.text(x3 + 21.5, ly - 8, k, fontsize=pt(CAP), color="white", ha="center", va="center", fontweight="bold")
         ax.text(x3 + 41, ly - 8, lab, fontsize=pt(CAP), va="center")
         ly -= 19
-    text(x3 + 8, ly - 3, "구를 통째로 빼는 교차검증\n최소 의미 차이 0.10 사전 고정", size=CAP, color=SLATE)
+    ax.text(x3 + 8, ly - 3, "구를 통째로 빼는 교차검증\n최소 의미 차이 0.10 사전 고정", fontsize=pt(CAP), color=SLATE, va="top",
+            linespacing=1.4)
 
-    h2 = 230
+    h2 = 286
     y2 = y1 - G - h2
-    wb = 224
-    xa = M + wb + G
-    wa = W - M - xa
-    cap_h = note_h(3)
-    card(M, y2, wb, h2, "4", "RQ2 판정 · 주 분석 + 확장", "개선 근거 없음", owner="정다현")
-    fr = [("위험 순위", gu.loc["M1/linear"], "spearman", NAVY), ("고위험 선별", gu.loc["M1/linear"], "auc", NAVY),
-          ("위험 순위", dn.loc["M1/linear"], "spearman", NAVY_M), ("고위험 선별", dn.loc["M1/linear"], "auc", NAVY_M)]
-    fb = sub(M + 92, y2 + cap_h + 34, wb - 102, h2 - TOP - cap_h - 42)
-    for i, (lab, r, m, col) in enumerate(fr):
-        y = len(fr) - 1 - i
-        v = r[f"diff_{m}"]
-        fb.barh(y, v, height=0.55, color=col)
-        fb.plot([r[f"ci_{m}_lo"], r[f"ci_{m}_hi"]], [y, y], color=INK, lw=pt(0.9))
-        fb.text(r[f"ci_{m}_hi"] + 0.02, y, f"{v:+.2f}", va="center", fontsize=FIGT, color=col, fontweight="bold")
-    fb.grid(axis="x", color=GRID, lw=pt(0.8))
-    fb.set_axisbelow(True)
-    fb.axvline(0, color=INK, lw=pt(0.9))
-    fb.axvline(MIN_BAR, color=TEAL, lw=pt(1.8))
-    fb.axhline(1.5, color=LINE, lw=pt(1.0), xmin=-0.6, clip_on=False)
-    fb.text(MIN_BAR + 0.02, len(fr) - 0.5, "기준 +0.10", color=TEAL, fontsize=FIGT, ha="left", va="bottom",
-            fontweight="bold")
-    fb.set_yticks(range(len(fr)), [f[0] for f in fr][::-1])
-    tr = blended_transform_factory(fb.transAxes, fb.transData)
-    for yc, lab, col in [(2.5, "구 25개\n주 분석", NAVY), (0.5, "동 144개\n확장", NAVY_M)]:
-        fb.text(-0.47, yc, lab, transform=tr, ha="right", va="center", fontsize=FIGT, fontweight="bold", color=col,
-                linespacing=1.25)
-    fb.tick_params(axis="y", length=0)
-    fb.spines["left"].set_visible(False)
-    fb.set_xlim(-0.3, 0.8)
-    fb.set_xticks([0, 0.3, 0.6])
-    fb.set_ylim(-0.6, len(fr) - 0.4)
-    fb.set_xlabel("전세가율만 쓴 모형보다 나아진 폭", fontsize=FIGT)
-    axfix(fb)
-    gauc, dm = gu.loc["M1/linear"], dn.loc["M1/linear"]
-    note(M + 8, y2 + cap_h + 8, wb - 16, "그림 B. 시장 피처를 더해도 기준 미달",
-         [("구 25개", f"AUC {gauc.diff_auc:+.2f}, 기준 바꾸면 유지 안 됨"),
-          ("동 144개", f"{dm.diff_spearman:+.2f} · {dm.diff_auc:+.2f}, 기준 0.10 미만"),
-          ("판정", "사전 규칙: 개선 근거 없음")], key_w=44)
-
-    card(xa, y2, wa, h2, "5", "사후 · 작년 값과 비교", "작년 값이 가장 강한 신호", owner="정다현")
+    wa = 300
+    xe = M + wa + G
+    we = W - M - xe
+    card(M, y2, wa, h2, "4", "예측 · 사후 (작년 값과 비교)", "작년 값이 가장 강한 신호", owner="정다현",
+         fc="white", accent=TEAL)
     rows = [("P0", "작년 값만"), ("P0+M1", "작년 값\n+ 시장 피처"), ("M1", "시장 피처만")]
-    fa = sub(xa + 74, y2 + cap_h + 34, wa - 98, h2 - TOP - cap_h - 50)
+    fa = sub(M + 82, y2 + 64, wa - 104, h2 - TOP - 80)
     for i, (k, lab) in enumerate(rows):
         y = len(rows) - 1 - i
         p0 = k.startswith("P0")
@@ -257,93 +202,113 @@ def build(sketch):
             v = src.loc[k, "spearman"]
             fa.barh(y + off, v, height=0.27, color=col)
             fa.plot([src.loc[k, "ci_spearman_lo"], src.loc[k, "ci_spearman_hi"]], [y + off] * 2, color=INK, lw=pt(0.8))
-            fa.text(src.loc[k, "ci_spearman_hi"] + 0.02, y + off, f"{v:.2f}", va="center", fontsize=FIGT - pt(0.5),
+            fa.text(src.loc[k, "ci_spearman_hi"] + 0.02, y + off, f"{v:.2f}", va="center", fontsize=FIGT - pt(0.4),
                     color=dark, fontweight="bold")
     fa.set_yticks(range(len(rows)), [r[1] for r in rows][::-1])
     fa.tick_params(axis="y", length=0)
     fa.spines["left"].set_visible(False)
     fa.grid(axis="x", color=GRID, lw=pt(0.8))
     fa.set_axisbelow(True)
-    fa.set_xlim(0, 1.08)
+    fa.set_xlim(0, 1.1)
     fa.set_xticks([0, 0.5, 1.0])
     fa.set_ylim(-0.6, len(rows) - 0.4)
     fa.set_xlabel("위험 순위를 맞힌 정도 ρ  (1 = 완벽 · 선 = 95% 구간)", fontsize=FIGT)
     leg = fa.legend(handles=[Patch(color="#D3D9DE", label=f"급증 직전 (동 {int(ew.loc['P0', 'n'])})"),
                              Patch(color="#9AA8B3", label=f"직전, 작년 6건+ (동 {n_dense})"),
                              Patch(color="#4F6270", label=f"급증 이후 (동 {int(cv.loc['P0', 'n'])})")],
-                    loc="lower left", bbox_to_anchor=(-0.3, 1.0), ncol=3, fontsize=FIGT - pt(0.5), frameon=False,
-                    handlelength=0.9, columnspacing=0.8, handletextpad=0.35)
+                    loc="lower left", bbox_to_anchor=(-0.34, 1.0), ncol=3, fontsize=FIGT - pt(0.6), frameon=False,
+                    handlelength=0.9, columnspacing=0.7, handletextpad=0.35)
     for t in leg.get_texts():
         t.set_fontweight("semibold")
     axfix(fa)
-    m1_before = ew.loc["M1", "spearman"]
-    note(xa + 8, y2 + cap_h + 8, wa - 16, "그림 A. 어느 시기든 작년 값이 가장 높았다",
-         [("급증 이후", f"작년 값 {p0_after:.2f} vs 시장 피처 {m1_after:.2f}"),
-          ("급증 직전", f"작년 값 {p0_before:.2f} · 시장 피처 {m1_before:.2f} (비슷)"),
-          ("6건 이상 동", f"직전에도 작년 값 {p0_dense:.2f}: 약세는 잡음일 수 있음")], key_w=62)
+    finding(M + 8, y2 + 23, wa - 16, "그림 A. 어느 시기에도 시장 피처가 작년 값을 넘는다는 근거는 없었다", TEAL)
 
-    h3 = 134
-    y3 = y2 - G - h3
-    card(M, y3, W - 2 * M, h3, "6", "RQ1 · 탐색 (4개 구)", "고위험 구는 사고 전부터 신축이 많았다", owner="이예서")
+    card(xe, y2, we, h2, "5", "설명 · 구 고정효과 (같은 구 안의 동끼리)", "전세가율이 높은 동일수록 위험", owner="이예서",
+         fc="white", accent=NAVY)
+    names = [("jr_cell", "전세가율"), ("jeonse_ppsqm_yoy", "전셋값 변화"), ("jr_cell_chg", "전세가율 변화"),
+             ("new_share", "신축 비중")]
+    ff = sub(xe + 74, y2 + 64, we - 96, h2 - TOP - 80)
+    for i, (k, lab) in enumerate(names):
+        y = len(names) - 1 - i
+        for off, src, col, ms in [(0.16, feN, GRAY, 7), (-0.16, feM, NAVY if feM.loc[k, "explains"] else NAVY_M, 9)]:
+            r = src.loc[k]
+            ff.plot([r.ci_lo, r.ci_hi], [y + off] * 2, color=col, lw=pt(2.2), solid_capstyle="round")
+            ff.plot(r.coef_per_sd, y + off, "o", color=col, ms=pt(ms * 0.62))
+        r = feM.loc[k]
+        ff.text(r.ci_hi + 0.03, y - 0.16, f"{r.coef_per_sd:+.2f}", va="center", fontsize=FIGT,
+                color=NAVY if r.explains else NAVY_M, fontweight="bold")
+    ff.axvline(0, color=INK, lw=pt(0.9))
+    ff.set_yticks(range(len(names)), [n[1] for n in names][::-1])
+    ff.tick_params(axis="y", length=0)
+    ff.spines["left"].set_visible(False)
+    ff.grid(axis="x", color=GRID, lw=pt(0.8))
+    ff.set_axisbelow(True)
+    ff.set_xlim(-0.4, 0.62)
+    ff.set_xticks([-0.2, 0, 0.2, 0.4])
+    ff.set_ylim(-0.6, len(names) - 0.4)
+    ff.set_xlabel("1 표준편차당 계수 (선 = 95% 구간)", fontsize=FIGT)
+    leg = ff.legend(handles=[plt.Line2D([], [], color=GRAY, marker="o", lw=pt(2.2), ms=pt(4.3), label="구 사이 포함"),
+                             plt.Line2D([], [], color=NAVY, marker="o", lw=pt(2.2), ms=pt(5.6), label="같은 구 안 (주)")],
+                    loc="lower left", bbox_to_anchor=(-0.3, 1.0), ncol=2, fontsize=FIGT - pt(0.6), frameon=False,
+                    handlelength=1.4, columnspacing=1.0)
+    for t in leg.get_texts():
+        t.set_fontweight("semibold")
+    axfix(ff)
+    finding(xe + 8, y2 + 23, we - 16, "그림 B. 같은 구 안에서도 남은 것은 전세가율 하나", NAVY)
+
+    y4 = M + (0 if sketch else 10)
+    h4 = y2 - G - y4
+    wr = 236
+    xt = M + wr + G
+    wt = W - M - xt
+    card(M, y4, wr, h4, "6", "RQ1 · 탐색", "신축 비중: 4개 구에서만 차이", owner="이예서", accent=GRAY)
     g = pd.read_csv(OUTPUTS / "rq1_gu_halfyear.csv")
     halves = sorted(g.half.unique())
     w = g.pivot(index="half", columns="gu", values="new_share").reindex(halves)
     sep = g.drop_duplicates("half").set_index("half")["sep_new_share"].reindex(halves)
-    fc = sub(M + 26, y3 + 17, 272, h3 - TOP - 27)
+    fc = sub(M + 30, y4 + 44, wr - 62, h4 - TOP - 54)
     x = np.arange(len(halves))
     for xi in x[(sep == "high>low").to_numpy()]:
         fc.axvspan(xi - 0.5, xi + 0.5, color="#F1F5F7", lw=0, zorder=0)
     nudge = {"강서구": 0.02, "동작구": 0.03, "은평구": -0.04}
-    for gname, col in [("강서구", TEAL), ("중랑구", TEAL_M), ("은평구", NAVY), ("동작구", GRAY)]:
-        fc.plot(x, w[gname], "-", color=col, lw=pt(2.0))
-        fc.text(x[-1] + 0.4, w[gname].iloc[-1] + nudge.get(gname, 0), gname[:-1], color=col, fontsize=FIGT,
+    for gname, col in [("강서구", NAVY), ("중랑구", NAVY_M), ("은평구", GRAY), ("동작구", "#B8C3CB")]:
+        fc.plot(x, w[gname], "-", color=col, lw=pt(1.9))
+        fc.text(x[-1] + 0.4, w[gname].iloc[-1] + nudge.get(gname, 0), gname[:-1], color=col, fontsize=FIGT - pt(0.4),
                 va="center", fontweight="bold")
     ticks = [i for i, h in enumerate(halves) if h.endswith("H1") and int(h[:4]) % 2 == 0]
     fc.set_xticks(ticks, [halves[i][:4] for i in ticks])
-    fc.set_xlim(-0.5, len(halves) + 2.2)
+    fc.set_xlim(-0.5, len(halves) + 2.6)
     fc.grid(axis="y", color=GRID, lw=pt(0.8))
     fc.set_axisbelow(True)
     fc.set_title("신축 비중 (반기별)", loc="left", fontsize=FIGT, fontweight="semibold", color=SLATE, pad=pt(4))
     fc.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
     axfix(fc)
-    tx = M + 318
-    note(tx, y3 + h3 - TOP + 2, W - M - tx - 8, "그림 C. 강서·중랑이 거의 늘 높았다",
-         [("반기", "16개 중 15개에서 높음 (음영)"), ("최대 차이", "2017~2020년, 23%p"),
-          ("의미", "2021 재계약 · 2023 만기 세대"), ("한계", "구 2 대 2, 원인은 확인 안 함")], key_w=50)
+    finding(M + 8, y4 + 23, wr - 16, "그림 C. 고위험 강서·중랑 > 저위험 은평·동작", GRAY)
 
-    y4 = M + (0 if sketch else 8)
-    h4 = y3 - G - y4
-    wc, wl = 258, 184
-    wq = W - 2 * M - wc - wl - 2 * G
-    def kv_rows(x, w, rows, key_w, fc, key_color=TEAL):
-        top, bottom, gap = y4 + h4 - TOP + 1, y4 + 8, 2.5
-        rh = (top - bottom - gap * (len(rows) - 1)) / len(rows)
-        for i, (k, v) in enumerate(rows):
-            yt = top - i * (rh + gap)
-            rbox(x + 8, yt - rh, w - 16, rh, fc=fc, r=3)
-            ax.text(x + 14, yt - rh / 2, k, fontsize=pt(CAP), fontweight="bold", color=key_color, va="center")
-            ax.text(x + 8 + key_w, yt - rh / 2, v, fontsize=pt(CAP), color=INK, va="center")
-
-    card(M, y4, wc, h4, "7", "Conclusion", "결론: 예측은 작년 값, 설명은 시장 피처", owner="이예서 · 김상호", fc=TINT)
-    kv_rows(M, wc, [("예측", "작년 값이 가장 강한 신호"),
-                    ("전세가율", f"같은 구 안에서도 위험 ({jr.coef_per_sd:+.2f}, CI {jr.ci_lo:.2f}~{jr.ci_hi:.2f})"),
-                    ("전셋값 하락", "주로 구 사이의 차이"),
-                    ("신축 비중", "4개 구에서 본 탐색 결과")], key_w=58, fc="white", key_color=NAVY)
-    xb = M + wc + G
-    card(xb, y4, wl, h4, "8", "Limits · Next", "한계 · 다음", owner="이예서")
-    kv_rows(xb, wl, [("타깃", "대리 지표 (ρ 0.61~0.73)"), ("피처", "빌라 시장만"),
-                     ("2023", "절차 변경 혼입"), ("14주", "6 대 6 구 · 빌라 동")], key_w=38, fc=BOX)
-    xq = xb + wl + G
-    card(xq, y4, wq, h4, "9", "Code", "코드", owner="김상호")
-    qs = min(h4 - TOP - 6, wq - 16)
-    ax.imshow(qrcode.make(REPO, border=1).convert("RGB"),
-              extent=(xq + (wq - qs) / 2, xq + (wq + qs) / 2, y4 + 7, y4 + 7 + qs), zorder=3)
+    card(xt, y4, wt, h4, "7", "Conclusion · 수치는 이 표에만", "결론", owner="김상호", fc="white", accent=NAVY)
+    gauc, dauc = gu.loc["M1/linear", "diff_auc"], dn.loc["M1/linear", "diff_auc"]
+    table = [("사후", "예측", f"작년 값 ρ {p0_after:.2f} > 시장 피처 {m1_after:.2f}", TINT_T),
+             ("주 분석", "RQ2 · 구 25개", f"개선 근거 없음 (AUC {gauc:+.2f}, 민감도에서 유지 안 됨)", None),
+             ("확장", "RQ2 · 동 144개", f"AUC {dauc:+.2f}, 기준 0.10 미만", None),
+             ("확장", "빌라 동 56개", f"작년 값 {vl.loc['P0', 'spearman']:.2f} > 시장 피처 {vl.loc['M1', 'spearman']:.2f}", None),
+             ("확장", "설명", f"같은 구 안에서 전세가율 {jr.coef_per_sd:+.2f} ({jr.ci_lo:.2f}~{jr.ci_hi:.2f})", TINT_N),
+             ("탐색", "RQ1", f"4개 구 15/16 반기 · 6 대 6은 p = {six_ns.p_perm:.2f}", None),
+             ("한계", "범위", "대리 타깃 · 빌라 피처만 · 2023 절차 변경", None)]
+    top, bottom, gap = y4 + h4 - TOP + 2, y4 + 8, 2.2
+    rh = (top - bottom - gap * (len(table) - 1)) / len(table)
+    for i, (tag, k, v, fcol) in enumerate(table):
+        yt = top - i * (rh + gap)
+        rbox(xt + 8, yt - rh, wt - 16, rh, fc=fcol or BOX, r=3)
+        rbox(xt + 12, yt - rh / 2 - 6.5, 30, 13, fc=TAGS[tag], r=3)
+        ax.text(xt + 27, yt - rh / 2, tag, fontsize=pt(6.4), fontweight="bold", color="white", ha="center", va="center")
+        ax.text(xt + 47, yt - rh / 2, k, fontsize=pt(CAP), fontweight="bold", color=NAVY, va="center")
+        ax.text(xt + 104, yt - rh / 2, v, fontsize=pt(CAP), color=INK, va="center")
 
     if sketch:
-        ax.text(M, 4, "읽는 순서 1→9  ·  3초: 제목  ·  30초: 그림 A·B·C 캡션  ·  3분: 상자 1~3, 7~9  ·  담당은 보고서 역할 분담 기준 · "
-                      "제목 띠: 박채영 · 최종 레이아웃 확인: 김상호", fontsize=pt(5.5), color=OWN, va="bottom")
+        ax.text(M, 4, "읽는 순서 1→7  ·  3초: 제목  ·  30초: 그림 A·B 발견 한 줄  ·  3분: 상자 1~3, 결론 표  ·  담당은 보고서 역할 분담 기준",
+                fontsize=pt(5.5), color=OWN, va="bottom")
     else:
-        ax.text(M, M + 5, "자료: 국토교통부 실거래가 공개 API (공공데이터포털) · 법원 등기정보광장 임차권등기명령 · "
+        ax.text(M, M + 3, "자료: 국토교통부 실거래가 공개 API (공공데이터포털) · 법원 등기정보광장 임차권등기명령 · "
                           "주택도시보증공사 지역별 전세금반환보증 사고현황 (공공데이터포털 15134221)",
                 fontsize=pt(5.0), color=SLATE, va="top")
     return fig

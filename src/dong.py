@@ -6,7 +6,7 @@ from joblib import Parallel, delayed
 from scipy.stats import spearmanr
 from sklearn.base import clone
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import LeaveOneGroupOut
+from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
 
 from config import EXTERNAL, INTERIM, OUTPUTS, PROCESSED, WINDOWS, MIN_GU_N, JR_TYPES, dataset_name
 from features import load, window_slice, basic, jr_cell
@@ -20,6 +20,7 @@ EW_TARGET = 2023
 EW_SETS = {"P0": ["lag_log"], "P0+M1": ["lag_log"] + SETS["M1"], "M0": SETS["M0"], "M1": SETS["M1"], "M2": SETS["M2"]}
 EW_MIN_LAG_COUNT = 6
 VILLA_MIN_SHARE = 0.5
+EW_THRESHOLDS = [3, 6, 10]
 FE_SIGNS = {"jr_cell": 1, "jeonse_ppsqm_yoy": -1, "jr_cell_chg": 1, "new_share": 1}
 YEAR = lambda y: (pd.Timestamp(f"{y}-01-01"), pd.Timestamp(f"{y}-12-31"))
 
@@ -67,10 +68,10 @@ def rate(num, den, num_years, den_years):
     return 100 * n / d, n, d
 
 
-def cv(model, X, y_log, y_cls, groups):
+def cv(model, X, y_log, y_cls, groups, splitter=None):
     reg, clf = clone(MODELS[model][0]), clone(MODELS[model][1])
     p_reg, p_cls = np.zeros(len(X)), np.zeros(len(X))
-    for tr, te in LeaveOneGroupOut().split(X, groups=groups):
+    for tr, te in (splitter or LeaveOneGroupOut()).split(X, groups=groups):
         reg.fit(X[tr], y_log[tr])
         p_reg[te] = reg.predict(X[te])
         if y_cls[tr].min() == y_cls[tr].max():
@@ -329,10 +330,10 @@ def main_lag_frame(num):
     return d
 
 
-def ladder_metrics(s, sets, rng, rng_ci, label, pairs):
+def ladder_metrics(s, sets, rng, rng_ci, label, pairs, splitter=None):
     y, g = s.lease_rate.to_numpy(float), s.gu.to_numpy()
     yc = high(y, 0.75)
-    preds = {k: cv("linear", s[f].to_numpy(float), np.log1p(y), yc, g) for k, f in sets.items()}
+    preds = {k: cv("linear", s[f].to_numpy(float), np.log1p(y), yc, g, splitter) for k, f in sets.items()}
     sc = {k: score(*p, y, yc, g) for k, p in preds.items()}
     rows = [{"check": label[0], "period": label[1], "model": k, "n": len(s), "n_gu": int(pd.Series(g).nunique()),
              "n_high": int(yc.sum()), "spearman": v[0], "auc": v[1], **level_ci(preds[k], y, yc, g, rng_ci)}
@@ -432,6 +433,45 @@ def fixed_effects(n_boot=N_BOOT):
     return pd.DataFrame(rows)
 
 
+def villa_ladder():
+    d = pd.read_csv(PROCESSED / "dong_features.csv").set_index("unit")
+    s = d[d.in_sample & (d.denom_lag >= MIN_DENOM)].copy()
+    s = s[s.n_jeonse_rh / s.denom >= VILLA_MIN_SHARE]
+    sets = {k: EW_SETS[k] for k in ["P0", "P0+M1", "M0", "M1"]}
+    pairs = [("M1", "M0"), ("M1", "P0"), ("P0+M1", "P0")]
+    rows, diffs = [], []
+    for label, split in [("주: 구 통째 교차검증", None), ("보조: 구 단위 5겹", GroupKFold(5))]:
+        rng, rng_ci = np.random.default_rng(SEED + 8), np.random.default_rng(SEED + 9)
+        r_, d_ = ladder_metrics(s, sets, rng, rng_ci, (label, f"빌라 비중 {VILLA_MIN_SHARE:.0%} 이상"), pairs, split)
+        rows += r_
+        diffs += d_
+    rows, diffs = pd.DataFrame(rows), pd.DataFrame(diffs)
+    verdicts = []
+    for chk in rows.check.unique():
+        r = rows[rows.check == chk].set_index("model")
+        dd = diffs[diffs.check == chk].set_index("a")
+        m1m0 = diffs[(diffs.check == chk) & (diffs.a == "M1") & (diffs.b == "M0")].iloc[0]
+        ok = (r.loc["P0", "spearman"] > r.loc["M1", "spearman"] and not dd.loc["P0+M1", "meets_rule"]
+              and not m1m0.meets_rule)
+        verdicts.append(f"{chk}: 동 {int(r.loc['P0', 'n'])}개 ({int(r.loc['P0', 'n_gu'])}개 구), P0 ρ {r.loc['P0', 'spearman']:.3f} "
+                        f"vs M1 {r.loc['M1', 'spearman']:.3f} → " + ("결론 방향 유지" if ok else "결론 방향이 달라짐"))
+    return rows, diffs, verdicts
+
+
+def ew_threshold(t, r, num, den):
+    before, after = early_frame(t, r, num, den), main_lag_frame(num)
+    sets = {k: EW_SETS[k] for k in ["P0", "P0+M1"]}
+    rng, rng_ci = np.random.default_rng(SEED + 10), np.random.default_rng(SEED + 11)
+    rows, diffs = [], []
+    for k in EW_THRESHOLDS:
+        for period, frame in [("급증 직전 (2023)", before), ("급증 이후 (2025)", after)]:
+            r_, d_ = ladder_metrics(frame[frame.num_lag >= k], sets, rng, rng_ci, (f"작년 {k}건 이상", period),
+                                    [("P0+M1", "P0")])
+            rows += r_
+            diffs += d_
+    return pd.DataFrame(rows), pd.DataFrame(diffs)
+
+
 def early_warning(t, r, num, den):
     s = early_frame(t, r, num, den)
     y, g = s.lease_rate.to_numpy(float), s.gu.to_numpy()
@@ -471,7 +511,18 @@ def main():
     ap.add_argument("--early-warning-sens", action="store_true", help="조기 경보 민감도(공통 동, 작년 6건 이상)만 계산")
     ap.add_argument("--villa-counts", action="store_true", help="빌라 비중 50% 이상 동의 구별 개수만 센다")
     ap.add_argument("--fixed-effects", action="store_true", help="구 고정효과 설명 모형(동 144개)만 계산")
+    ap.add_argument("--villa", action="store_true", help="빌라 비중 50% 이상 동의 사다리(14주 확장)만 계산")
+    ap.add_argument("--ew-threshold", action="store_true", help="작년 신청 건수 기준 3·6·10건 민감도만 계산")
     args = ap.parse_args()
+
+    if args.villa:
+        v, vd, vv = villa_ladder()
+        v.to_csv(OUTPUTS / "dong_villa.csv", index=False, encoding="utf-8-sig")
+        vd.to_csv(OUTPUTS / "dong_villa_diff.csv", index=False, encoding="utf-8-sig")
+        print(v.round(3).to_string(index=False))
+        print(vd.round(3).to_string(index=False))
+        print("\n".join(vv))
+        return
 
     if args.fixed_effects:
         fe = fixed_effects()
@@ -498,6 +549,15 @@ def main():
         print("\n조기 경보 사다리 (2021 입력 → 2023 비율)\n" + ew.drop(columns="features").round(3).to_string(index=False))
         print("\n차이 (구 군집 bootstrap 95% CI, 쌍체 순열 구 통째)\n" + ewd.round(3).to_string(index=False))
         print("\n판정: " + ewv)
+        return
+
+    if args.ew_threshold:
+        et, etd = ew_threshold(t, r, num, den)
+        et.merge(etd[["check", "period", "diff_spearman", "ci_spearman_lo", "ci_spearman_hi", "diff_auc"]],
+                 on=["check", "period"], how="left", suffixes=("", "_p0m1")).to_csv(
+            OUTPUTS / "dong_ew_threshold.csv", index=False, encoding="utf-8-sig")
+        print(et.round(3).to_string(index=False))
+        print(etd.round(3).to_string(index=False))
         return
 
     if args.early_warning_sens:
