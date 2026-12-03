@@ -28,7 +28,7 @@ TEAL_L, TEAL_M, NAVY_L, NAVY_M, GRAY = "#A9D8D9", "#5FB3B6", "#C3CDD4", "#7D93A3
 PAGE, SHADOW, GRID, TINT_T, TINT_N = "#F2F5F7", "#DDE5EA", "#E7EDF1", "#E6F3F3", "#E8EDF2"
 WATERMARK = "#24506D"
 W, H, M, G = 594, 841, 16, 9
-TAGS = {"주 분석": NAVY, "확장": NAVY_M, "사후": TEAL, "탐색": GRAY, "한계": SLATE}
+TAGS = {"주 분석": NAVY, "확장": NAVY_M, "사후": TEAL, "탐색": GRAY, "한계": SLATE, "시사점": TEAL}
 
 
 def house(ax, x0, top, size, K, color=WATERMARK):
@@ -133,8 +133,17 @@ def build(sketch):
     ax.add_patch(Rectangle((M + 14, y0 + th - 9.5), 30, 1.6, fc=TEAL, ec="none", zorder=2))
     ax.text(M + 14, y0 + th - 13, "데이터사이언스캡스톤 2026-2  ·  서울 전세보증 사고 위험지역의 시장 특성 분석",
             fontsize=pt(8.0), color=TEAL_L, va="top", fontweight="bold")
-    ax.text(M + 14, y0 + th - 27, "작년 위험이 내년 위험의 가장 강한 신호였다", fontsize=pt(21), fontweight="bold",
-            color="white", va="top")
+    head_txt, num_txt = "작년 위험이 내년 위험의 가장 강한 신호였다", f"  ρ {p0_after:.2f} vs 시장 피처 {m1_after:.2f}"
+    for size in np.arange(21, 15.4, -0.3):
+        h1t = ax.text(M + 14, y0 + th - 27, head_txt, fontsize=pt(size), fontweight="bold", color="white", va="top")
+        fig.canvas.draw()
+        hb = h1t.get_window_extent().transformed(ax.transData.inverted())
+        h2t = ax.text(hb.x1, y0 + th - 27, num_txt, fontsize=pt(size * 0.82), fontweight="bold", color=TEAL_L, va="top")
+        fig.canvas.draw()
+        if h2t.get_window_extent().transformed(ax.transData.inverted()).x1 <= qx - 10:
+            break
+        h1t.remove()
+        h2t.remove()
     t1 = ax.text(M + 14, y0 + 40, "예측은 작년 값", fontsize=pt(13), fontweight="bold", color=TEAL_L, va="center")
     fig.canvas.draw()
     bb = t1.get_window_extent().transformed(ax.transData.inverted())
@@ -292,8 +301,9 @@ def build(sketch):
              ("확장", "RQ2 · 동 144개", f"AUC {dauc:+.2f}, 기준 0.10 미만", None),
              ("확장", "빌라 동 56개", f"작년 값 {vl.loc['P0', 'spearman']:.2f} > 시장 피처 {vl.loc['M1', 'spearman']:.2f}", None),
              ("확장", "설명", f"같은 구 안에서 전세가율 {jr.coef_per_sd:+.2f} ({jr.ci_lo:.2f}~{jr.ci_hi:.2f})", TINT_N),
-             ("탐색", "RQ1", f"4개 구 15/16 반기 · 6 대 6은 p = {six_ns.p_perm:.2f}", None),
-             ("한계", "범위", "대리 타깃 · 빌라 피처만 · 2023 절차 변경", None)]
+             ("탐색", "RQ1", f"4개 구 15/16 반기 · 6 대 6은 p = {six_ns.p_perm:.3f}".replace("p = 0.", "p = ."), None),
+             ("한계", "범위", "대리 타깃 · 빌라 피처만 · 2023 절차 변경", None),
+             ("시사점", "활용", "선별은 작년 값으로, 왜 위험한지는 전세가율로", TINT_T)]
     top, bottom, gap = y4 + h4 - TOP + 2, y4 + 8, 2.2
     rh = (top - bottom - gap * (len(table) - 1)) / len(table)
     for i, (tag, k, v, fcol) in enumerate(table):
