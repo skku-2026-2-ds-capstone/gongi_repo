@@ -58,6 +58,7 @@ python src/rq1.py
 python src/rq1.py --six            # HUG 상위 6 vs 하위 6 구 비교
 python src/make_figures.py        # outputs/*.csv 에서만 그림을 그린다 → outputs/figures/
 python src/make_poster.py         # A1 포스터 초안 → materials/poster/poster_draft.pdf (--sketch: A4)
+python src/make_poster_pptx.py    # 같은 포스터를 편집 가능한 PowerPoint로 (A1 · A3)
 ```
 
 모든 재표본(bootstrap, 순열, RF·GBM)은 seed 42로 고정한다 (`models.py`·`sensitivity.py`의 `SEED`, `baseline.py`·`temporal.py`의 `default_rng(42)`).

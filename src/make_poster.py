@@ -213,12 +213,12 @@ def build(sketch):
     for i, (k, lab) in enumerate(rows):
         y = len(rows) - 1 - i
         p0 = k.startswith("P0")
-        dark = TEAL if p0 else NAVY
-        for off, src, col in [(0.28, ew, TEAL_L if p0 else NAVY_L), (0.0, dense, TEAL_M if p0 else NAVY_M), (-0.28, cv, dark)]:
+        dark = TEAL
+        for off, src, col in [(0.28, ew, TEAL_L), (0.0, dense, TEAL_M), (-0.28, cv, dark)]:
             v = src.loc[k, "spearman"]
             fa.barh(y + off, v, height=0.27, color=col)
             fa.plot([src.loc[k, "ci_spearman_lo"], src.loc[k, "ci_spearman_hi"]], [y + off] * 2, color=INK, lw=pt(0.8))
-            light = col in (TEAL_L, NAVY_L)
+            light = col == TEAL_L
             fa.text(0.02, y + off, f"{v:.2f}", va="center", ha="left", fontsize=FIGT - pt(0.6),
                     color=INK if light else "white", fontweight="bold")
     fa.set_yticks(range(len(rows)), [r[1] for r in rows][::-1])
@@ -230,9 +230,9 @@ def build(sketch):
     fa.set_xticks([0, 0.5, 1.0])
     fa.set_ylim(-0.6, len(rows) - 0.4)
     fa.set_xlabel("ρ: 예측 순위가 실제 순위와 비슷한 정도 (1 = 완벽)\n막대 안 숫자 = ρ · 가는 선 = 95% 구간", fontsize=FIGT - pt(0.3))
-    leg = fa.legend(handles=[Patch(color="#D3D9DE", label=f"급증 직전 (동 {int(ew.loc['P0', 'n'])})"),
-                             Patch(color="#9AA8B3", label=f"직전, 작년 6건+ (동 {n_dense})"),
-                             Patch(color="#4F6270", label=f"급증 이후 (동 {int(cv.loc['P0', 'n'])})")],
+    leg = fa.legend(handles=[Patch(color=TEAL_L, label=f"급증 직전 (동 {int(ew.loc['P0', 'n'])})"),
+                             Patch(color=TEAL_M, label=f"직전, 작년 6건+ (동 {n_dense})"),
+                             Patch(color=TEAL, label=f"급증 이후 (동 {int(cv.loc['P0', 'n'])})")],
                     loc="lower left", bbox_to_anchor=(-0.34, 1.0), ncol=3, fontsize=FIGT - pt(0.6), frameon=False,
                     handlelength=0.9, columnspacing=0.7, handletextpad=0.35)
     for t in leg.get_texts():
@@ -288,8 +288,8 @@ def build(sketch):
     for xi in x[(sep == "high>low").to_numpy()]:
         fc.axvspan(xi - 0.5, xi + 0.5, color="#F1F5F7", lw=0, zorder=0)
     nudge = {"강서구": 0.02, "동작구": 0.03, "은평구": -0.04}
-    for gname, col in [("강서구", NAVY), ("중랑구", NAVY_M), ("은평구", GRAY), ("동작구", "#B8C3CB")]:
-        fc.plot(x, w[gname], "-", color=col, lw=pt(1.9))
+    for gname, col in [("강서구", NAVY), ("중랑구", "#3C78A8"), ("은평구", "#BB6C38"), ("동작구", "#E3A97F")]:
+        fc.plot(x, w[gname], "-", color=col, lw=pt(2.2 if gname in ("강서구", "중랑구") else 1.9))
         fc.text(x[-1] + 0.4, w[gname].iloc[-1] + nudge.get(gname, 0), gname[:-1], color=col, fontsize=FIGT - pt(0.4),
                 va="center", fontweight="bold")
     ticks = [i for i, h in enumerate(halves) if h.endswith("H1") and int(h[:4]) % 2 == 0]
@@ -297,7 +297,7 @@ def build(sketch):
     fc.set_xlim(-0.5, len(halves) + 2.6)
     fc.grid(axis="y", color=GRID, lw=pt(0.8))
     fc.set_axisbelow(True)
-    fc.set_title("신축 비중 (반기별)", loc="left", fontsize=FIGT, fontweight="semibold", color=SLATE, pad=pt(4))
+    fc.set_title("신축 비중 · 남색 = 고위험 구 · 주황 = 저위험 구", loc="left", fontsize=FIGT - pt(0.3), fontweight="semibold", color=SLATE, pad=pt(4))
     fc.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
     axfix(fc)
     finding(M + 8, y4 + 23, wr - 16, "그림 C. 고위험 강서·중랑 > 저위험 은평·동작", GRAY)
