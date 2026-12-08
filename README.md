@@ -53,6 +53,7 @@ python src/dong.py --villa-counts        # 빌라 비중 50% 이상 동의 구�
 python src/dong.py --fixed-effects       # 구 고정효과 설명 모형 (동 144개)
 python src/dong.py --villa               # 빌라 비중 50% 이상 동 56개 사다리
 python src/dong.py --ew-threshold        # 작년 신청 3·6·10건 기준 민감도
+python src/dong.py --write-splits        # 제출용 동별 교차검증 분할 파일
 python src/rq1.py
 python src/rq1.py --six            # HUG 상위 6 vs 하위 6 구 비교
 python src/make_figures.py        # outputs/*.csv 에서만 그림을 그린다 → outputs/figures/

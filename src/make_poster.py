@@ -119,6 +119,13 @@ def build(sketch):
     vl = vl[vl.check.str.startswith("주")].set_index("model")
     six = pd.read_csv(OUTPUTS / "rq1_six_test.csv")
     six_ns = six[(six.variable == "new_share") & six.comparison.str.startswith("주")].iloc[0]
+    lagd = pd.read_csv(OUTPUTS / "dong_lag_diff.csv")
+    pm_main = lagd[lagd.condition.str.startswith("기본") & (lagd.a == "P0+M1")].diff_spearman.iloc[0]
+    vdf = pd.read_csv(OUTPUTS / "dong_villa_diff.csv")
+    eth = pd.read_csv(OUTPUTS / "dong_ew_threshold.csv")
+    pm_max = max(abs(pm_main), vdf[vdf.check.str.startswith("주") & (vdf.a == "P0+M1")].diff_spearman.abs().max(),
+                 eth[eth.model == "P0+M1"].diff_spearman.abs().max())
+    p0_sparse = eth[(eth.model == "P0") & (eth.check == "작년 3건 이상") & eth.period.str.startswith("급증 직전")].spearman.iloc[0]
 
     if sketch:
         ax.text(M, H - 5, "포스터 스케치 · 공.이. · 레이아웃 B+C 혼합 · A1 594×841mm 비율 · 글자 크기는 A1 인쇄 기준 "
@@ -196,13 +203,13 @@ def build(sketch):
 
     h2 = 286
     y2 = y1 - G - h2
-    wa = 300
+    wa = (W - 2 * M - G) / 2
     xe = M + wa + G
     we = W - M - xe
-    card(M, y2, wa, h2, "4", "예측 · 사후 (작년 값과 비교)", "작년 값이 가장 강한 신호", owner="정다현",
+    card(M, y2, wa, h2, "4", "예측 · 사후 (작년 값과 비교)", "예측: 작년 값이 가장 강한 신호", owner="정다현",
          fc="white", accent=TEAL)
     rows = [("P0", "작년 값만"), ("P0+M1", "작년 값\n+ 시장 피처"), ("M1", "시장 피처만")]
-    fa = sub(M + 82, y2 + 64, wa - 104, h2 - TOP - 80)
+    fa = sub(M + 80, y2 + 64, wa - 92, h2 - TOP - 80)
     for i, (k, lab) in enumerate(rows):
         y = len(rows) - 1 - i
         p0 = k.startswith("P0")
@@ -211,8 +218,9 @@ def build(sketch):
             v = src.loc[k, "spearman"]
             fa.barh(y + off, v, height=0.27, color=col)
             fa.plot([src.loc[k, "ci_spearman_lo"], src.loc[k, "ci_spearman_hi"]], [y + off] * 2, color=INK, lw=pt(0.8))
-            fa.text(src.loc[k, "ci_spearman_hi"] + 0.02, y + off, f"{v:.2f}", va="center", fontsize=FIGT - pt(0.4),
-                    color=dark, fontweight="bold")
+            light = col in (TEAL_L, NAVY_L)
+            fa.text(0.02, y + off, f"{v:.2f}", va="center", ha="left", fontsize=FIGT - pt(0.6),
+                    color=INK if light else "white", fontweight="bold")
     fa.set_yticks(range(len(rows)), [r[1] for r in rows][::-1])
     fa.tick_params(axis="y", length=0)
     fa.spines["left"].set_visible(False)
@@ -221,7 +229,7 @@ def build(sketch):
     fa.set_xlim(0, 1.1)
     fa.set_xticks([0, 0.5, 1.0])
     fa.set_ylim(-0.6, len(rows) - 0.4)
-    fa.set_xlabel("위험 순위를 맞힌 정도 ρ  (1 = 완벽 · 선 = 95% 구간)", fontsize=FIGT)
+    fa.set_xlabel("ρ: 예측 순위가 실제 순위와 비슷한 정도 (1 = 완벽)\n막대 안 숫자 = ρ · 가는 선 = 95% 구간", fontsize=FIGT - pt(0.3))
     leg = fa.legend(handles=[Patch(color="#D3D9DE", label=f"급증 직전 (동 {int(ew.loc['P0', 'n'])})"),
                              Patch(color="#9AA8B3", label=f"직전, 작년 6건+ (동 {n_dense})"),
                              Patch(color="#4F6270", label=f"급증 이후 (동 {int(cv.loc['P0', 'n'])})")],
@@ -230,13 +238,13 @@ def build(sketch):
     for t in leg.get_texts():
         t.set_fontweight("semibold")
     axfix(fa)
-    finding(M + 8, y2 + 23, wa - 16, "그림 A. 어느 시기에도 시장 피처가 작년 값을 넘는다는 근거는 없었다", TEAL)
+    finding(M + 8, y2 + 23, wa - 16, "그림 A. 시장 피처가 작년 값을 넘는다는 근거 없음", TEAL)
 
-    card(xe, y2, we, h2, "5", "설명 · 구 고정효과 (같은 구 안의 동끼리)", "전세가율이 높은 동일수록 위험", owner="이예서",
+    card(xe, y2, we, h2, "5", "설명 · 구 고정효과 (같은 구 안끼리)", "설명: 전세가율 높은 동일수록 위험", owner="이예서",
          fc="white", accent=NAVY)
     names = [("jr_cell", "전세가율"), ("jeonse_ppsqm_yoy", "전셋값 변화"), ("jr_cell_chg", "전세가율 변화"),
              ("new_share", "신축 비중")]
-    ff = sub(xe + 74, y2 + 64, we - 96, h2 - TOP - 80)
+    ff = sub(xe + 74, y2 + 64, we - 92, h2 - TOP - 80)
     for i, (k, lab) in enumerate(names):
         y = len(names) - 1 - i
         for off, src, col, ms in [(0.16, feN, GRAY, 7), (-0.16, feM, NAVY if feM.loc[k, "explains"] else NAVY_M, 9)]:
@@ -255,7 +263,7 @@ def build(sketch):
     ff.set_xlim(-0.4, 0.62)
     ff.set_xticks([-0.2, 0, 0.2, 0.4])
     ff.set_ylim(-0.6, len(names) - 0.4)
-    ff.set_xlabel("1 표준편차당 계수 (선 = 95% 구간)", fontsize=FIGT)
+    ff.set_xlabel("1 표준편차당 계수 (0보다 크면 위험과 함께 높음)\n점 = 계수 · 선 = 95% 구간", fontsize=FIGT - pt(0.3))
     leg = ff.legend(handles=[plt.Line2D([], [], color=GRAY, marker="o", lw=pt(2.2), ms=pt(4.3), label="구 사이 포함"),
                              plt.Line2D([], [], color=NAVY, marker="o", lw=pt(2.2), ms=pt(5.6), label="같은 구 안 (주)")],
                     loc="lower left", bbox_to_anchor=(-0.3, 1.0), ncol=2, fontsize=FIGT - pt(0.6), frameon=False,
@@ -298,12 +306,11 @@ def build(sketch):
     gauc, dauc = gu.loc["M1/linear", "diff_auc"], dn.loc["M1/linear", "diff_auc"]
     table = [("사후", "예측", f"작년 값 ρ {p0_after:.2f} > 시장 피처 {m1_after:.2f}", TINT_T),
              ("주 분석", "RQ2 · 구 25개", f"개선 근거 없음 (AUC {gauc:+.2f}, 민감도에서 유지 안 됨)", None),
-             ("확장", "RQ2 · 동 144개", f"AUC {dauc:+.2f}, 기준 0.10 미만", None),
              ("확장", "빌라 동 56개", f"작년 값 {vl.loc['P0', 'spearman']:.2f} > 시장 피처 {vl.loc['M1', 'spearman']:.2f}", None),
              ("확장", "설명", f"같은 구 안에서 전세가율 {jr.coef_per_sd:+.2f} ({jr.ci_lo:.2f}~{jr.ci_hi:.2f})", TINT_N),
              ("탐색", "RQ1", f"4개 구 15/16 반기 · 6 대 6은 p = {six_ns.p_perm:.3f}".replace("p = 0.", "p = ."), None),
-             ("한계", "범위", "대리 타깃 · 빌라 피처만 · 2023 절차 변경", None),
-             ("시사점", "활용", "선별은 작년 값으로, 왜 위험한지는 전세가율로", TINT_T)]
+             ("한계", "범위", f"대리 타깃 · 빌라 피처 · 신청 드문 동 작년 값 {p0_sparse:.2f}", None),
+             ("시사점", "활용", f"작년 값만 ρ {p0_after:.2f}, 피처 더한 개선 {pm_max:.2f} 이내", TINT_T)]
     top, bottom, gap = y4 + h4 - TOP + 2, y4 + 8, 2.2
     rh = (top - bottom - gap * (len(table) - 1)) / len(table)
     for i, (tag, k, v, fcol) in enumerate(table):

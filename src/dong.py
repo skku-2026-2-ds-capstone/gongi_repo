@@ -433,6 +433,20 @@ def fixed_effects(n_boot=N_BOOT):
     return pd.DataFrame(rows)
 
 
+def write_splits():
+    d = pd.read_csv(PROCESSED / "dong_features.csv")
+    s = d[d.in_sample].reset_index(drop=True)
+    gus = sorted(s.gu.unique())
+    s["logo_fold"] = s.gu.map({g: i + 1 for i, g in enumerate(gus)})
+    s["in_lag_ladder"] = s.denom_lag >= MIN_DENOM
+    s["villa_share"] = s.n_jeonse_rh / s.denom
+    v = s[s.in_lag_ladder & (s.villa_share >= VILLA_MIN_SHARE)]
+    s["villa_gkf5_fold"] = pd.NA
+    for k, (_, te) in enumerate(GroupKFold(5).split(v, groups=v.gu), 1):
+        s.loc[v.index[te], "villa_gkf5_fold"] = k
+    return s.sort_values(["gu", "unit"])[["unit", "gu", "logo_fold", "in_lag_ladder", "villa_share", "villa_gkf5_fold"]]
+
+
 def villa_ladder():
     d = pd.read_csv(PROCESSED / "dong_features.csv").set_index("unit")
     s = d[d.in_sample & (d.denom_lag >= MIN_DENOM)].copy()
@@ -513,7 +527,15 @@ def main():
     ap.add_argument("--fixed-effects", action="store_true", help="구 고정효과 설명 모형(동 144개)만 계산")
     ap.add_argument("--villa", action="store_true", help="빌라 비중 50% 이상 동의 사다리(14주 확장)만 계산")
     ap.add_argument("--ew-threshold", action="store_true", help="작년 신청 건수 기준 3·6·10건 민감도만 계산")
+    ap.add_argument("--write-splits", action="store_true", help="동별 교차검증 분할 파일만 저장 (최종 제출용)")
     args = ap.parse_args()
+
+    if args.write_splits:
+        sp = write_splits()
+        sp.to_csv(OUTPUTS / "dong_splits.csv", index=False, encoding="utf-8-sig")
+        print(sp.groupby("logo_fold").size().describe().round(1).to_string())
+        print("빌라 동 5겹:", sp.villa_gkf5_fold.value_counts().sort_index().to_dict())
+        return
 
     if args.villa:
         v, vd, vv = villa_ladder()
