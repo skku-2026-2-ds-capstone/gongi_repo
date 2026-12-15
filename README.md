@@ -54,9 +54,10 @@ python src/dong.py --fixed-effects       # 구 고정효과 설명 모형 (동 1
 python src/dong.py --villa               # 빌라 비중 50% 이상 동 56개 사다리
 python src/dong.py --ew-threshold        # 작년 신청 3·6·10건 기준 민감도
 python src/dong.py --write-splits        # 제출용 동별 교차검증 분할 파일
+python src/dong.py --small-sample        # 작은 표본 동 민감도: 최소 계약 100·300건, 비율 완화 (사후 참고)
 python src/rq1.py
 python src/rq1.py --six            # HUG 상위 6 vs 하위 6 구 비교
-python src/make_figures.py        # outputs/*.csv 에서만 그림을 그린다 → outputs/figures/
+python src/make_figures.py        # outputs/*.csv 에서만 그림을 그린다 → outputs/figures/ (fig7 = 자료 수집 흐름)
 python src/make_poster.py         # A1 포스터 초안 → materials/poster/poster_draft.pdf (--sketch: A4)
 python src/make_poster_pptx.py    # 같은 포스터를 편집 가능한 PowerPoint로 (A1 · A3)
 ```

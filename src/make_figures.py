@@ -177,9 +177,62 @@ def fig6_feature_corr():
     fig.savefig(FIG / "fig6_feature_corr.png", dpi=200)
 
 
+def fig7_data_flow():
+    from config import PROCESSED, MIN_GU_N
+    log = pd.read_csv(OUTPUTS / "cleaning_log.csv")
+    first = log.groupby("dataset").apply(lambda x: x[x.rule == x.rule.iloc[0]].n_before.sum(), include_groups=False)
+    last = log.groupby("dataset").apply(lambda x: x[x.rule == x.rule.iloc[-1]].n_after.sum(), include_groups=False)
+    villa_raw, villa = first["trade"] + first["rent"], last["trade"] + last["rent"]
+    other_raw, other = first["apt_rent"] + first["offi_rent"], last["apt_rent"] + last["offi_rent"]
+    reg = pd.read_csv(EXTERNAL / "lease_order_dong.csv").assign(unit=lambda x: x.gu + " " + x.dong)
+    d = pd.read_csv(PROCESSED / "dong_features.csv")
+    both = reg.unit.isin(d.unit)
+    y25 = reg.ym.str.startswith("2025")
+    share = reg[y25 & both].n_aggregate.sum() / reg[y25].n_aggregate.sum()
+    a = d.denom >= MIN_GU_N
+    b = a & (d.n_jeonse_rh >= MIN_GU_N)
+    val = pd.read_csv(OUTPUTS / "dong_target_validity.csv").rho_vs_hug_rate
+    man = lambda n: f"{n / 1e4:,.1f}만"
+
+    fig, ax = plt.subplots(figsize=(8, 4.3))
+    ax.set_xlim(-0.5, 100.5)
+    ax.set_ylim(0, 47)
+    ax.axis("off")
+
+    def box(x, y, w, h, title, body, fc="#F2F2F2", ec=MID):
+        ax.add_patch(plt.Rectangle((x, y), w, h, fc=fc, ec=ec, lw=1))
+        ax.text(x + 1.2, y + h - 1.4, title, fontsize=11.5, fontweight="bold", va="top", color=BLACK)
+        ax.text(x + 1.2, y + h - 5.0, body, fontsize=10.5, va="top", color=DARK, linespacing=1.3)
+
+    def arrow(x0, y0, x1, y1):
+        ax.annotate("", (x1, y1), (x0, y0), arrowprops=dict(arrowstyle="-|>", color=DARK, lw=1.1))
+
+    box(0, 33, 30, 13, "① 실거래 (직접 수집)", "국토교통부 Open API\n빌라 매매 · 전월세\n아파트 · 오피스텔 전월세")
+    box(35, 33, 30, 13, "정제 R1~R8", f"중복 · 해제 · 이상치 제거\n빌라 {man(villa_raw)} → {man(villa)}\n"
+                                     f"아파트 · 오피스텔\n{man(other_raw)} → {man(other)}")
+    box(0, 17, 30, 13, "② 임차권등기명령", "법원 등기정보광장 엑셀\n법정동 × 월, 집합건물\n2016.01~2026.09")
+    box(35, 17, 30, 13, "구 합계 대조", "같은 통계 Open API(구)와\n서울 합계 비교\n2016~2025 일치")
+    box(0, 1, 30, 13, "③ HUG 보증 사고율", "공공데이터포털 엑셀\n서울 25개 구\n2025 · 2026년 6~8월")
+    box(35, 1, 30, 13, "대리 지표 확인", f"동 비율을 구로 합쳐 비교\nHUG와 ρ {val.min():.2f}~{val.max():.2f}")
+    box(70, 24, 30, 22, "법정동 매칭", f"'구 + 법정동' 이름으로 연결\n등기 {reg.unit.nunique()}개 동 중 "
+                                       f"{int(reg.unit[both].nunique())}개 연결\n(2025 신청의 {share:.0%})\n"
+                                       "없는 동 = 신청 0건\n동 × 연 피처 · 분자 · 분모", fc="white", ec=DARK)
+    box(70, 1, 30, 19, "분석 표본 (동)", f"빌라 거래가 있는 동 {len(d)}\n→ 분모 {MIN_GU_N}건 이상 {int(a.sum())}\n"
+                                       f"→ 빌라 전세 {MIN_GU_N}건 이상 {int(b.sum())}\n→ 피처 모두 있음 {int(d.in_sample.sum())}",
+        fc="white", ec=DARK)
+    for y in (39.5, 23.5, 7.5):
+        arrow(30, y, 35, y)
+    arrow(65, 39.5, 70, 39.5)
+    arrow(65, 23.5, 70, 29)
+    arrow(85, 24, 85, 20)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(FIG / "fig7_data_flow.png", dpi=200)
+
+
 def main():
     FIG.mkdir(parents=True, exist_ok=True)
-    for f in (fig1_forest, fig2_lag_ladder, fig3_rq1, fig4_context, fig5_early_warning, fig6_feature_corr):
+    for f in (fig1_forest, fig2_lag_ladder, fig3_rq1, fig4_context, fig5_early_warning, fig6_feature_corr,
+              fig7_data_flow):
         f()
         print("saved", f.__name__)
 

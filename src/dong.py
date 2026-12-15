@@ -21,6 +21,7 @@ EW_SETS = {"P0": ["lag_log"], "P0+M1": ["lag_log"] + SETS["M1"], "M0": SETS["M0"
 EW_MIN_LAG_COUNT = 6
 VILLA_MIN_SHARE = 0.5
 EW_THRESHOLDS = [3, 6, 10]
+MIN_CONTRACTS = [100, 300]
 FE_SIGNS = {"jr_cell": 1, "jeonse_ppsqm_yoy": -1, "jr_cell_chg": 1, "new_share": 1}
 YEAR = lambda y: (pd.Timestamp(f"{y}-01-01"), pd.Timestamp(f"{y}-12-31"))
 
@@ -486,6 +487,46 @@ def ew_threshold(t, r, num, den):
     return pd.DataFrame(rows), pd.DataFrame(diffs)
 
 
+def eb_rate(n, d):
+    n, d = n.astype(float), d.astype(float)
+    p = n.sum() / d.sum()
+    tau2 = (n / d).var(ddof=1) - (p * (1 - p) / d).mean()
+    k = p * (1 - p) / tau2 - 1 if tau2 > 0 else d.max()
+    return 100 * (n + k * p) / (d + k), k
+
+
+def small_sample(t, r, num, den):
+    before, after = early_frame(t, r, num, den), main_lag_frame(num)
+    sets = {k: EW_SETS[k] for k in ["P0", "P0+M1", "M1"]}
+    pairs = [("P0+M1", "P0"), ("M1", "P0")]
+    rng, rng_ci = np.random.default_rng(SEED + 12), np.random.default_rng(SEED + 13)
+    checks, ks = [], []
+    for period, f in [("급증 직전 (2023)", before), ("급증 이후 (2025)", after)]:
+        checks.append((("원래 표본", period), f))
+        for m in MIN_CONTRACTS:
+            checks.append(((f"계약 {m}건 이상", period), f[(f.denom >= m) & (f.denom_lag >= m)]))
+        lag_s, k_lag = eb_rate(f.num_lag, f.denom_lag)
+        tgt_s, k_tgt = eb_rate(f.num, f.denom)
+        ks.append({"period": period, "k_lag": k_lag, "k_target": k_tgt})
+        checks.append((("작년 값만 완화", period), f.assign(lag_log=np.log1p(lag_s))))
+        checks.append((("작년 값 · 타깃 완화", period), f.assign(lag_log=np.log1p(lag_s), lease_rate=tgt_s)))
+    rows, diffs = [], []
+    for label, s in checks:
+        r_, d_ = ladder_metrics(s, sets, rng, rng_ci, label, pairs)
+        rows += r_
+        diffs += d_
+    g = before.assign(group=np.where(before.num_lag >= EW_MIN_LAG_COUNT, f"작년 {EW_MIN_LAG_COUNT}건 이상", "그 밖"))
+    prof = g.groupby("group").agg(
+        n=("num_lag", "size"), lag_count_zero=("num_lag", lambda x: int((x == 0).sum())),
+        lag_count_1_2=("num_lag", lambda x: int(x.between(1, 2).sum())),
+        lag_count_3_5=("num_lag", lambda x: int(x.between(3, 5).sum())),
+        lag_count_median=("num_lag", "median"), denom_lag_median=("denom_lag", "median"),
+        denom_median=("denom", "median"), lag_rate_median=("lag_log", lambda x: float(np.expm1(x).median())),
+        rate_median=("lease_rate", "median"),
+        top_quartile=("lease_rate", lambda x: int((x >= before.lease_rate.quantile(0.75)).sum()))).reset_index()
+    return pd.DataFrame(rows), pd.DataFrame(diffs), prof, pd.DataFrame(ks)
+
+
 def early_warning(t, r, num, den):
     s = early_frame(t, r, num, den)
     y, g = s.lease_rate.to_numpy(float), s.gu.to_numpy()
@@ -527,6 +568,7 @@ def main():
     ap.add_argument("--fixed-effects", action="store_true", help="구 고정효과 설명 모형(동 144개)만 계산")
     ap.add_argument("--villa", action="store_true", help="빌라 비중 50% 이상 동의 사다리(14주 확장)만 계산")
     ap.add_argument("--ew-threshold", action="store_true", help="작년 신청 건수 기준 3·6·10건 민감도만 계산")
+    ap.add_argument("--small-sample", action="store_true", help="작은 표본 동 민감도(최소 계약 수 · 비율 완화)만 계산")
     ap.add_argument("--write-splits", action="store_true", help="동별 교차검증 분할 파일만 저장 (최종 제출용)")
     args = ap.parse_args()
 
@@ -571,6 +613,17 @@ def main():
         print("\n조기 경보 사다리 (2021 입력 → 2023 비율)\n" + ew.drop(columns="features").round(3).to_string(index=False))
         print("\n차이 (구 군집 bootstrap 95% CI, 쌍체 순열 구 통째)\n" + ewd.round(3).to_string(index=False))
         print("\n판정: " + ewv)
+        return
+
+    if args.small_sample:
+        ss, ssd, prof, ks = small_sample(t, r, num, den)
+        ss.to_csv(OUTPUTS / "dong_small_sample.csv", index=False, encoding="utf-8-sig")
+        ssd.to_csv(OUTPUTS / "dong_small_sample_diff.csv", index=False, encoding="utf-8-sig")
+        prof.to_csv(OUTPUTS / "dong_small_sample_profile.csv", index=False, encoding="utf-8-sig")
+        print(ss.round(3).to_string(index=False))
+        print(ssd.round(3).to_string(index=False))
+        print(prof.round(3).to_string(index=False))
+        print(ks.round(1).to_string(index=False))
         return
 
     if args.ew_threshold:
