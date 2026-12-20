@@ -6,7 +6,7 @@ from joblib import Parallel, delayed
 from scipy.stats import spearmanr
 from sklearn.base import clone
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
+from sklearn.model_selection import LeaveOneGroupOut
 
 from config import EXTERNAL, INTERIM, OUTPUTS, PROCESSED, WINDOWS, MIN_GU_N, JR_TYPES, dataset_name
 from features import load, window_slice, basic, jr_cell
@@ -434,6 +434,28 @@ def fixed_effects(n_boot=N_BOOT):
     return pd.DataFrame(rows)
 
 
+VILLA_FOLDS = {
+    "강남구": 1, "동대문구": 1, "용산구": 1,
+    "강서구": 2, "영등포구": 2, "은평구": 2,
+    "강북구": 3, "관악구": 3, "서대문구": 3, "종로구": 3,
+    "구로구": 4, "마포구": 4, "서초구": 4, "성동구": 4,
+    "강동구": 5, "광진구": 5, "동작구": 5, "송파구": 5, "중랑구": 5,
+}
+
+
+class FixedGroupFold:
+
+    def __init__(self, folds):
+        self.folds = folds
+
+    def split(self, X, y=None, groups=None):
+        k = pd.Series(np.asarray(groups)).map(self.folds)
+        if k.isna().any():
+            raise SystemExit(f"겹 배정이 없는 구: {sorted(set(np.asarray(groups)[k.isna().to_numpy()]))}")
+        for f in sorted(k.unique()):
+            yield np.flatnonzero(k != f), np.flatnonzero(k == f)
+
+
 def write_splits():
     d = pd.read_csv(PROCESSED / "dong_features.csv")
     s = d[d.in_sample].reset_index(drop=True)
@@ -443,8 +465,7 @@ def write_splits():
     s["villa_share"] = s.n_jeonse_rh / s.denom
     v = s[s.in_lag_ladder & (s.villa_share >= VILLA_MIN_SHARE)]
     s["villa_gkf5_fold"] = pd.NA
-    for k, (_, te) in enumerate(GroupKFold(5).split(v, groups=v.gu), 1):
-        s.loc[v.index[te], "villa_gkf5_fold"] = k
+    s.loc[v.index, "villa_gkf5_fold"] = v.gu.map(VILLA_FOLDS)
     return s.sort_values(["gu", "unit"])[["unit", "gu", "logo_fold", "in_lag_ladder", "villa_share", "villa_gkf5_fold"]]
 
 
@@ -455,7 +476,7 @@ def villa_ladder():
     sets = {k: EW_SETS[k] for k in ["P0", "P0+M1", "M0", "M1"]}
     pairs = [("M1", "M0"), ("M1", "P0"), ("P0+M1", "P0")]
     rows, diffs = [], []
-    for label, split in [("주: 구 통째 교차검증", None), ("보조: 구 단위 5겹", GroupKFold(5))]:
+    for label, split in [("주: 구 통째 교차검증", None), ("보조: 구 단위 5겹", FixedGroupFold(VILLA_FOLDS))]:
         rng, rng_ci = np.random.default_rng(SEED + 8), np.random.default_rng(SEED + 9)
         r_, d_ = ladder_metrics(s, sets, rng, rng_ci, (label, f"빌라 비중 {VILLA_MIN_SHARE:.0%} 이상"), pairs, split)
         rows += r_
