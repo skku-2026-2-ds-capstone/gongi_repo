@@ -1,6 +1,9 @@
 import numpy as np
 import pandas as pd
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import (INTERIM, PROCESSED, OUTPUTS, EXTERNAL, SEOUL_GU, WINDOWS, INPUT_CUTOFF,
                     TARGET_START, TARGET_END, RENT_REPORTING_BREAK, AREA_BINS, AREA_LABELS,
                     BUILD_BINS, BUILD_LABELS, MIN_CELL_N, MIN_GU_N, MATCH_AREA_TOL,

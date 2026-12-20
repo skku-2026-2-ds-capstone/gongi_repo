@@ -4,6 +4,9 @@ import os
 import pandas as pd
 import requests
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import EXTERNAL, SEOUL_GU
 
 URL = "https://apis.data.go.kr/1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn"

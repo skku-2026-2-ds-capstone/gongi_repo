@@ -7,9 +7,12 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from scipy.stats import mannwhitneyu
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import EXTERNAL, OUTPUTS, INPUT_CUTOFF, DEEP_DIVE_GU
-from dong import as_dong, unit_features
-from features import load
+from rq2_dong.dong import as_dong, unit_features
+from prepare.features import load
 
 HIGH, LOW = DEEP_DIVE_GU[:2], DEEP_DIVE_GU[2:]
 VARS = ["jr_cell", "jeonse_ppsqm_yoy", "new_share"]

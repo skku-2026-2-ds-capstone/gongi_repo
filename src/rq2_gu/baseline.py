@@ -9,6 +9,9 @@ from sklearn.model_selection import LeaveOneOut
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import PROCESSED, EXTERNAL, OUTPUTS, TARGET_START, HIGH_RISK_THRESHOLD
 
 RNG = np.random.default_rng(42)

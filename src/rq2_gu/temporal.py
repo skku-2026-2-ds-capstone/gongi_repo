@@ -6,8 +6,11 @@ from sklearn.metrics import roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import EXTERNAL, OUTPUTS, PROCESSED, HIGH_RISK_THRESHOLD, SEOUL_GU
-from features import load, window_features
+from prepare.features import load, window_features
 
 TRAIN = {"main": ("2023-01-01", "2023-12-31"), "prev": ("2022-01-01", "2022-12-31")}
 TEST = {"main": ("2024-01-01", "2024-12-31"), "prev": ("2023-01-01", "2023-12-31")}

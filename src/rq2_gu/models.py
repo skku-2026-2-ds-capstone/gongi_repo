@@ -13,7 +13,10 @@ from sklearn.model_selection import LeaveOneOut
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from baseline import load
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rq2_gu.baseline import load
 from config import OUTPUTS, HIGH_RISK_THRESHOLD
 
 SEED = 42

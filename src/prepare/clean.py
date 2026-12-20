@@ -4,6 +4,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import (RAW, INTERIM, OUTPUTS, SEOUL_GU, GU_TO_CODE, AREA_MIN, AREA_MAX, MAD_K,
                     HOUSING_TYPES, dataset_name)
 

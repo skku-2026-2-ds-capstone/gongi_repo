@@ -7,6 +7,9 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import RAW, OUTPUTS, SEOUL_GU, GU_TO_CODE, dataset_name
 
 BASE_URL = "https://apis.data.go.kr/1613000"

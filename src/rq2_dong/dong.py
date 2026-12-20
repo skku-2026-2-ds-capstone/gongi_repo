@@ -8,9 +8,12 @@ from sklearn.base import clone
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import LeaveOneGroupOut
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import EXTERNAL, INTERIM, OUTPUTS, PROCESSED, WINDOWS, MIN_GU_N, JR_TYPES, dataset_name
-from features import load, window_slice, basic, jr_cell
-from models import MODELS, SEED, N_BOOT, N_PAIR_PERM, MIN_DIFF, _to_rank
+from prepare.features import load, window_slice, basic, jr_cell
+from rq2_gu.models import MODELS, SEED, N_BOOT, N_PAIR_PERM, MIN_DIFF, _to_rank
 
 TARGET_YEAR, TEST_YEAR, LAG = 2025, 2026, 2
 MIN_DENOM = MIN_GU_N
@@ -585,9 +588,9 @@ def main():
                     help="판정·모형 비교(순열, 몇 분)를 건너뛰고 작년 값 사다리·시점 외 검증만 다시 계산")
     ap.add_argument("--early-warning", action="store_true", help="조기 경보 검증(2021 입력 → 2023 비율)만 계산")
     ap.add_argument("--early-warning-sens", action="store_true", help="조기 경보 민감도(공통 동, 작년 6건 이상)만 계산")
-    ap.add_argument("--villa-counts", action="store_true", help="빌라 비중 50% 이상 동의 구별 개수만 센다")
+    ap.add_argument("--villa-counts", action="store_true", help="빌라 비중 50%% 이상 동의 구별 개수만 센다")
     ap.add_argument("--fixed-effects", action="store_true", help="구 고정효과 설명 모형(동 144개)만 계산")
-    ap.add_argument("--villa", action="store_true", help="빌라 비중 50% 이상 동의 사다리(14주 확장)만 계산")
+    ap.add_argument("--villa", action="store_true", help="빌라 비중 50%% 이상 동의 사다리(14주 확장)만 계산")
     ap.add_argument("--ew-threshold", action="store_true", help="작년 신청 건수 기준 3·6·10건 민감도만 계산")
     ap.add_argument("--small-sample", action="store_true", help="작은 표본 동 민감도(최소 계약 수 · 비율 완화)만 계산")
     ap.add_argument("--write-splits", action="store_true", help="동별 교차검증 분할 파일만 저장 (최종 제출용)")

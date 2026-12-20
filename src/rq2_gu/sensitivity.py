@@ -6,9 +6,12 @@ from sklearn.metrics import roc_auc_score
 
 from scipy.stats import spearmanr
 
-from baseline import load
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rq2_gu.baseline import load
 from config import OUTPUTS, PROCESSED, HIGH_RISK_THRESHOLD
-from models import loocv
+from rq2_gu.models import loocv
 
 SEED = 42
 CUTOFFS = [1.0, 1.2, 1.3, 1.4, 1.5, 1.8, 2.1, 2.7]
